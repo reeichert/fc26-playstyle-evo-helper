@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PlayStyle Evo Helper — FC26
 // @namespace    https://github.com/nezygis/fc26-playstyle-evo-helper
-// @version      2.1.4
+// @version      2.1.5
 // @description  Batch-apply PlayStyle / PlayStyle+ evolutions on the EA FC 26 web app. Single mode (one player, hand-pick) or Bulk mode (click players to queue and evolve many at once).
 // @author       nezygis
 // @homepageURL  https://github.com/nezygis/fc26-playstyle-evo-helper
@@ -50,11 +50,21 @@
   // no-JS pixel endpoint with our own path so it logs "tool loaded", not EA's pages.
   // Dashboard: https://futhelper.goatcounter.com
   const METRICS_URL = "https://futhelper.goatcounter.com/count";
-  // Glory Hunters cards (Festival of Football rarity 109, or 104 "Red") can hold a
-  // 4th PS+ via account-specific reward evos — everyone else caps at 3.
+  // Two kinds of card hold a 4th PS+; everyone else caps at 3.
+  //   GH_RARITIES    — Glory Hunters (109, or 104 "Red"): the 4th comes ONLY from
+  //                    account-specific reward evos (the "4th PS+" tab).
+  //   PLUS4_RARITIES — FUTTIES (16): the 4th comes straight from the normal
+  //                    repeatable PS+ evos, no reward slot involved.
   const GH_RARITIES = new Set([104, 109]);
-  const isGH = (it) => { try { return !!it && GH_RARITIES.has(it.rareflag); } catch (_) { return false; } };
-  const capPlus = (it) => (isGH(it) ? 4 : CAP_PLUS);
+  const PLUS4_RARITIES = new Set([16]);
+  const inSet = (set, it) => { try { return !!it && set.has(it.rareflag); } catch (_) { return false; } };
+  const isGH = (it) => inSet(GH_RARITIES, it);
+  const isPlus4 = (it) => inSet(PLUS4_RARITIES, it);
+  // Hard cap on PS+ for this card, whatever the source.
+  const capPlus = (it) => (isGH(it) || isPlus4(it) ? 4 : CAP_PLUS);
+  // How far the REPEATABLE PS+ evos alone can take this card. Same as capPlus except
+  // on Glory Hunters, where the repeatable ones stop at 3 and the 4th is a reward.
+  const capPlusRepeatable = (it) => (isPlus4(it) ? 4 : CAP_PLUS);
 
   // Catalog: n=name, s=slotId, r=rewardId(=traitId+301), g=gk-only
   const PS = [{"n":"Finesse Shot","s":2141,"r":301,"g":0},{"n":"Far Throw","s":2142,"r":331,"g":1},{"n":"Enforcer","s":2143,"r":330,"g":0},{"n":"Intercept","s":2144,"r":317,"g":0},{"n":"Whipped Pass","s":2145,"r":313,"g":0},{"n":"Long Ball Pass","s":2146,"r":311,"g":0},{"n":"Incisive Pass","s":2147,"r":309,"g":0},{"n":"Deflector","s":2148,"r":336,"g":1},{"n":"Quick Step","s":2149,"r":326,"g":0},{"n":"Trickster","s":2150,"r":324,"g":0},{"n":"Slide Tackle","s":2151,"r":319,"g":0},{"n":"Aerial Fortress","s":2152,"r":320,"g":0},{"n":"Tiki Taka","s":2153,"r":312,"g":0},{"n":"Gamechanger","s":2154,"r":308,"g":0},{"n":"Chip Shot","s":2155,"r":302,"g":0},{"n":"Cross Claimer","s":2156,"r":333,"g":1},{"n":"Bruiser","s":2157,"r":329,"g":0},{"n":"Precision Header","s":2158,"r":305,"g":0},{"n":"Acrobatic","s":2159,"r":306,"g":0},{"n":"Long Throw","s":2160,"r":328,"g":0},{"n":"Press Proven","s":2161,"r":325,"g":0},{"n":"Block","s":2162,"r":316,"g":0},{"n":"Pinged Pass","s":2163,"r":310,"g":0},{"n":"Inventive","s":2164,"r":314,"g":0},{"n":"Power Shot","s":2165,"r":303,"g":0},{"n":"1v1 Close Down","s":2166,"r":334,"g":1},{"n":"Relentless","s":2167,"r":327,"g":0},{"n":"Rapid","s":2168,"r":322,"g":0},{"n":"Jockey","s":2169,"r":315,"g":0},{"n":"Anticipate","s":2170,"r":318,"g":0},{"n":"Low Driven Shot","s":2171,"r":307,"g":0},{"n":"Dead Ball","s":2172,"r":304,"g":0},{"n":"Far Reach","s":2173,"r":335,"g":1},{"n":"Footwork","s":2174,"r":332,"g":1},{"n":"Technical","s":2175,"r":321,"g":0},{"n":"First Touch","s":2176,"r":323,"g":0}];
@@ -134,7 +144,7 @@
   }
 
   // rareflag ids these evos can be applied to (defaults the club-search filter).
-  const ELIGIBLE_RARITIES = [30,94,98,103,109]; // 103 = FoF National Pride Red (untradeable)
+  const ELIGIBLE_RARITIES = [16,30,94,98,103,109]; // 16 = FUTTIES, 103 = FoF National Pride Red (untradeable)
 
   // position id (UTLocalizationUtil) -> role group
   const POS_GROUP = {
@@ -145,7 +155,7 @@
   };
 
   // rareflag -> name (EA obfuscates in-app names). Editable via data/rarities.json.
-  const RARITIES = {"0":"Common","1":"Rare","3":"Team of the Week","5":"Team of the Year","8":"Star Performer","11":"Team of the Season","12":"Icon","14":"Knockout Royalty Hero","15":"Knockout Royalty ICON","18":"Festival of Football ICON","20":"FoF: Answer the Call","21":"Prime Hero","22":"Ratings Reload","23":"Future Stars Hero","26":"UCL Primetime Hero","27":"UWCL Primetime Hero","28":"Festival of Football: Captains","30":"FUT Birthday","31":"UEFA Women's Champions League Primetime","32":"UEFA Women's Champions League Road to the Final","33":"Thunderstruck","34":"FC Pro Live","35":"Winter Wildcards ICON","36":"Journey of Nations","46":"UEFA Europa League Primetime","49":"Winter Wildcards Hero","50":"UEFA Champions League Primetime","55":"Knockout Royalty","57":"Showdown Upgrade","58":"Showdown","62":"Festival of Football Showdown","63":"Festival of Football Showdown Upgrade","64":"TOTY Honourable Mentions","65":"TOTS Honourable Mentions","69":"World Tour Silver Superstar","71":"Future Stars","72":"Heroes","76":"Trophy Titans ICON","77":"Trophy Titans Hero","81":"Classic XI Hero","82":"Unbreakables","83":"Unbreakables Hero","85":"Unbreakables ICON","88":"Unbreakables Evolution","90":"Moments","91":"World Tour","94":"Festival of Football: Star Performer","96":"Joga Bonito","97":"Joga Bonito Hero","98":"Festival of Football: National Pride","103":"Festival of Football: National Pride Red","104":"Festival of Football: Glory Hunters Red","105":"UEFA Conference League Primetime","107":"Festival of Football: Path to Glory","108":"Time Warp","109":"Festival of Football: Glory Hunters","111":"Fantasy FC","112":"Time Warp ICON","116":"Festival of Football: Captains ICON","117":"Winter Wildcards","120":"TOTS Breakthrough","124":"UEFA Champions League Road to the Final","125":"UEFA Europa League Road to the Final","126":"UEFA Conference League Road to the Final","130":"Festival of Football: Greats of the Game Hero","131":"Festival of Football: Greats of the Game ICON","132":"TOTY HM Evolution","135":"Fantasy FC Hero","147":"FUT Birthday EVO","148":"FUT Birthday Hero","149":"FUT Birthday ICON","150":"Cornerstones","151":"Ultimate Scream","155":"Team of the Year ICON","157":"Thunderstruck ICON","168":"Ultimate Scream Hero","170":"Future Stars ICON"};
+  const RARITIES = {"0":"Common","1":"Rare","3":"Team of the Week","5":"Team of the Year","8":"Star Performer","9":"ICON Swaps Token 1","11":"Team of the Season","12":"Icon","14":"Knockout Royalty Hero","15":"Knockout Royalty ICON","16":"FUTTIES","18":"Festival of Football ICON","20":"FoF: Answer the Call","21":"Prime Hero","22":"Ratings Reload","23":"Future Stars Hero","26":"UCL Primetime Hero","27":"UWCL Primetime Hero","28":"Festival of Football: Captains","30":"FUT Birthday","31":"UEFA Women's Champions League Primetime","32":"UEFA Women's Champions League Road to the Final","33":"Thunderstruck","34":"FC Pro Live","35":"Winter Wildcards ICON","36":"Journey of Nations","42":"POTM Bundesliga","43":"POTM Premier League","45":"Winter Wildcards Red","46":"UEFA Europa League Primetime","49":"Winter Wildcards Hero","50":"UEFA Champions League Primetime","51":"Flashback","53":"Winter Wildcards ICON Red","54":"Winter Wildcards Hero Red","55":"Knockout Royalty","57":"Showdown Upgrade","58":"Showdown","60":"In-Progress Evolution","61":"Evolutions I","62":"Festival of Football Showdown","63":"Festival of Football Showdown Upgrade","64":"TOTY Honourable Mentions","65":"TOTS Honourable Mentions","67":"Future Stars Academy","68":"Premium World Tour","69":"World Tour Silver Superstar","71":"Future Stars","72":"Heroes","75":"Trophy Titans Evo","76":"Trophy Titans ICON","77":"Trophy Titans Hero","79":"POTM Ligue 1","80":"Team of the Year Honourable Mentions Hero","81":"Classic XI Hero","82":"Unbreakables","83":"Unbreakables Hero","85":"Unbreakables ICON","86":"POTM LALIGA EA SPORTS","87":"Squad Foundations","88":"Unbreakables Evolution","90":"Moments","91":"World Tour","94":"Festival of Football: Star Performer","95":"Festival of Football: Summer Stars Red","96":"Joga Bonito","97":"Joga Bonito Hero","98":"Festival of Football: National Pride","103":"Festival of Football: National Pride Red","104":"Festival of Football: Glory Hunters Red","105":"UEFA Conference League Primetime","106":"Festival of Football: Phenoms Red","107":"Festival of Football: Path to Glory","108":"Time Warp","109":"Festival of Football: Glory Hunters","110":"Season Ladder Excellence","111":"Fantasy FC","112":"Time Warp ICON","114":"POTM Serie A","116":"Festival of Football: Captains ICON","117":"Winter Wildcards","119":"FUTTIES Evolution","120":"TOTS Breakthrough","124":"UEFA Champions League Road to the Final","125":"UEFA Europa League Road to the Final","126":"UEFA Conference League Road to the Final","127":"Team of the Season Champions","130":"Festival of Football: Greats of the Game Hero","131":"Festival of Football: Greats of the Game ICON","132":"TOTY HM Evolution","133":"TOTS Evolution","135":"Fantasy FC Hero","137":"Festival of Football: Phenoms","138":"Festival of Football: Summer Stars","139":"FUTTIES ICON","140":"FUT Birthday Retro 18","141":"FUT Birthday Retro 19","142":"FUT Birthday Retro 20","147":"FUT Birthday EVO","148":"FUT Birthday Hero","149":"FUT Birthday ICON","150":"Cornerstones","151":"Ultimate Scream","154":"FUTTIES Hero","155":"Team of the Year ICON","157":"Thunderstruck ICON","160":"UT Origin Heroes","168":"Ultimate Scream Hero","170":"Future Stars ICON","177":"POTM LIGA F"};
 
   const state = {
     mode: "single", // "single" (manual, one player) | "auto" (bulk auto-resolve)
@@ -1428,6 +1438,7 @@
     const names = (ROLES[pos] && ROLES[pos][role]) || [];
     const gk = isGKItem(it);
     let plusUsed = numPlus(it) ?? 0, baseUsed = numBasic(it) ?? 0, owned = 0;
+    const capRep = capPlusRepeatable(it); // 4 on FUTTIES, 3 otherwise
     const slots = [], skip = [];
     names.forEach((name, idx) => {
       const wantPlus = idx < 3; // top 3 -> PS+
@@ -1439,7 +1450,7 @@
       // 4th-PS+ from a prior evo) can't be applied — the + already covers it. The grid
       // blocks this; Suggest must too, or it preselects an impossible pick.
       if (evo.kind === "PS") { let po = false; try { po = !!it.hasPlusPlayStyle(evoTrait(evo)); } catch (_) {} if (po) { owned++; return; } }
-      if (wantPlus) { if (plusUsed >= CAP_PLUS) { skip.push(name + "+ (no room)"); return; } plusUsed++; }
+      if (wantPlus) { if (plusUsed >= capRep) { skip.push(name + "+ (no room)"); return; } plusUsed++; }
       else { if (baseUsed >= CAP_BASIC) { skip.push(name + " (no room)"); return; } baseUsed++; }
       slots.push(evo.s);
     });
@@ -1987,9 +1998,11 @@ function bindQueueEvents() {
         const cap = capPlus(it);
         if (used + selPlusAll >= cap) { log(`✋ 4th PS+ cap: player has ${used}/${cap} PS+, ${selPlusAll} queued. No room.`, "warn"); return false; }
       } else {
-        // Repeatable PS+ never goes past 3 — the 4th can only come from a GH reward.
+        // Repeatable PS+ stop at 3 — except on FUTTIES, where they reach 4 on their
+        // own. On Glory Hunters the 4th can only come from a reward evo.
+        const capRep = capPlusRepeatable(it);
         const selRepeat = [...state.selected].filter((s) => { const e = byId(s); return e && e.kind === "PS+" && !e.gh; }).length;
-        if (used + selRepeat >= CAP_PLUS) { log(`✋ PS+ cap: player has ${used}/${CAP_PLUS}, ${selRepeat} queued. No room.`, "warn"); return false; }
+        if (used + selRepeat >= capRep) { log(`✋ PS+ cap: player has ${used}/${capRep}, ${selRepeat} queued. No room.`, "warn"); return false; }
       }
     } else {
       const used = numBasic(it) ?? 0;
